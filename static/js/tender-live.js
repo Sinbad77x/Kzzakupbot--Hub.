@@ -196,7 +196,12 @@
                 cache: "no-store"
             });
 
-            const data = await response.json();
+            let data;
+            try {
+                data = await response.json();
+            } catch (_) {
+                throw new Error("Сервер вернул некорректный ответ. Проверьте журнал Render.");
+            }
 
             if (!response.ok || !data.ok) {
                 throw new Error(
@@ -227,20 +232,17 @@
 
             status.textContent = error.message;
 
-            container.replaceChildren();
-
-            container.appendChild(
-                createElement(
-                    "div",
-                    "tender-live-empty",
-                    "Не удалось загрузить данные. " +
-                    "Проверьте журнал Render. " +
-                    "Демонстрационные объявления не используются."
-                )
-            );
-
-            if (updatedLabel) {
-                updatedLabel.textContent = "";
+            // Keep any previously rendered cards visible if a manual refresh fails.
+            if (!container.children.length) {
+                container.appendChild(
+                    createElement(
+                        "div",
+                        "tender-live-empty",
+                        "Не удалось загрузить данные. " +
+                        "Проверьте журнал Render. " +
+                        "Демонстрационные объявления не используются."
+                    )
+                );
             }
 
         } finally {

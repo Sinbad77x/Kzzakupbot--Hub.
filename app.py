@@ -30,7 +30,7 @@ INSPECT_MAX_SCRIPTS = 12
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
 
-_cache = {"expires": 0, "data": None}
+_cache = {"expires": 0, "data": None, "last_error": None}
 
 
 def now_local():
@@ -38,7 +38,14 @@ def now_local():
 
 
 def create_ssl_context():
-    return ssl.create_default_context(cafile=certifi.where())
+    """Use both the host OS trust store and certifi's maintained CA bundle.
+
+    Certificate verification remains enabled; this only broadens the trusted
+    root set available to urllib on hosting platforms with minimal CA stores.
+    """
+    context = ssl.create_default_context()
+    context.load_verify_locations(cafile=certifi.where())
+    return context
 
 
 def clean_text(value):
@@ -504,24 +511,54 @@ def platform_bootstrap():
 @app.route("/api/tenders")
 def api_tenders():
     current_time = time.time()
-    if _cache["data"] is not None and current_time < _cache["expires"]:
-        return jsonify(_cache["data"])
+    cached_data = _cache["data"]
+
+    if cached_data is not None and current_time < _cache["expires"]:
+        response_data = dict(cached_data)
+        response_data["stale"] = bool(_cache["last_error"])
+        if _cache["last_error"]:
+            response_data["warning"] = (
+                "Официальный портал временно не отвечает. Показаны последние "
+                "успешно полученные данные; время их обновления указано ниже."
+            )
+        return jsonify(response_data)
+
     try:
         data = fetch_public_tenders()
+        data = dict(data)
+        data["stale"] = False
         _cache["data"] = data
         _cache["expires"] = current_time + CACHE_SECONDS
+        _cache["last_error"] = None
         return jsonify(data)
     except Exception as error:
         logger.exception("Tender portal request failed")
+        _cache["last_error"] = type(error).__name__ + ": " + str(error)
+        # Avoid hammering an unavailable upstream service on every page refresh.
+        _cache["expires"] = current_time + 60
+
+        if cached_data is not None:
+            stale_data = dict(cached_data)
+            stale_data.update({
+                "ok": True,
+                "stale": True,
+                "warning": (
+                    "Официальный портал временно не отвечает. Показаны последние "
+                    "успешно полученные данные; время их обновления указано ниже."
+                ),
+            })
+            return jsonify(stale_data), 200
+
         return jsonify({
             "ok": False,
             "configured": True,
             "count": 0,
             "items": [],
             "message": "Не удалось получить данные официального портала закупок.",
-            "details": str(error),
+            "details": _cache["last_error"],
             "source": SOURCE_URL,
             "updated_at": now_local(),
+            "stale": False,
         }), 502
 
 

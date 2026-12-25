@@ -64,7 +64,15 @@ showMode();calc();
 (function(){
 var D='14.11.2026',NE='Не уточняется на сайте';
 var P=[];
-function add(x){P.push(x)}
+function add(x){
+  x=x||{};
+  x.c=Array.isArray(x.c)?x.c:[];
+  x.fk=Array.isArray(x.fk)?x.fk:[];
+  x.n=x.n||'Программа без названия';
+  x.o=x.o||'Организатор не указан';
+  x.d=x.d||'';
+  P.push(x);
+}
 // --- AIFC Academy
 var AI={o:'AIFC Academy',ty:'direct',dt:D,l:'ru',so:'open',st:'Доступна покупка на сайте; даты см. в расписании организатора'};
 function A(n,c,d,au,fm,fk,dur,dh,cert,u){var x={n:n,c:c,d:d,a:au,fm:fm,fk:fk,dur:dur,dh:dh,cert:cert,u:u,k:'Подробнее о программе',r:u,rk:'Записаться (кнопка на странице)'};for(var k in AI)x[k]=AI[k];add(x)}
@@ -141,9 +149,15 @@ return h}
 function render(){
 var q=$('q').value.trim().toLowerCase(),c=$('fc').value,t=$('ft').value,f=$('ff').value,l=$('fl').value,s=$('fs').value,o=$('so').value;
 var r=P.filter(function(x){
-if(q&&(x.n+' '+x.o+' '+x.d).toLowerCase().indexOf(q)<0)return false;
-if(c&&x.c.indexOf(+c)<0)return false;if(t&&x.ty!==t)return false;
-if(f&&(!x.fk||x.fk.indexOf(f)<0))return false;if(l&&x.l!==l)return false;if(s&&x.so!==s)return false;return true});
+var searchable=[x.n,x.o,x.d,x.a,x.fm,x.st].concat(x.c.map(function(id){return CN[id]||''})).join(' ').toLocaleLowerCase();
+if(q&&searchable.indexOf(q)<0)return false;
+if(c&&x.c.indexOf(+c)<0)return false;
+if(t&&x.ty!==t)return false;
+if(f&&x.fk.indexOf(f)<0)return false;
+if(l&&x.l!==l)return false;
+if(s&&x.so!==s)return false;
+return true;
+});
 var big=1e12;
 if(o==='dur')r.sort(function(a,b){return (a.dh==null?big:a.dh)-(b.dh==null?big:b.dh)});
 if(o==='date')r.sort(function(a,b){return (a.ty==='unv'?1:0)-(b.ty==='unv'?1:0)});
