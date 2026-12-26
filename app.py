@@ -16,8 +16,8 @@ from flask import Flask, jsonify, render_template
 
 app = Flask(__name__)
 
-SOURCE_URL = "https://procurement.gov.kz/ru/search/announce"
-SOURCE_HOST = "procurement.gov.kz"
+SOURCE_URL = "https://old.goszakup.gov.kz/ru/search/announce"
+SOURCE_HOST = "old.goszakup.gov.kz"
 PLATFORM_URL = "https://zakup.gov.kz/cabinet/"
 PLATFORM_HOST = "zakup.gov.kz"
 LOCAL_TZ = ZoneInfo("Asia/Almaty")
@@ -140,6 +140,8 @@ class AnnouncementHTMLParser(HTMLParser):
         elif tag in ("td", "th") and self.current_row is not None:
             self.current_cell = ""
             self.in_cell = True
+        elif tag == "br" and self.current_row is not None and self.in_cell:
+            self.current_cell += " "
         elif tag == "a" and self.current_row is not None:
             self.current_row["links"].append({"href": attrs.get("href", ""), "text": ""})
             self.in_link = True
@@ -191,14 +193,15 @@ def parse_announcement_row(row):
     number = extract_number(cells[0])
     if not number:
         return None
-    combined_text = " ".join(cells)
+    details = cells[1]
     organizer_match = re.search(
-        r"Организатор\s*:\s*(.*?)(?:Заказчик\s*:|$)", combined_text, re.IGNORECASE
+        r"Организатор\s*:\s*(.*?)(?:Заказчик\s*:|$)", details, re.IGNORECASE
     )
     organizer = clean_text(organizer_match.group(1)) if organizer_match else None
+    name = clean_text(re.sub(r"\s*Организатор\s*:.*$", "", details, flags=re.IGNORECASE))
     return {
         "number": number,
-        "name": cells[1],
+        "name": name,
         "method": cells[2],
         "organizer": organizer,
         "start_date": parse_date(cells[3]),
